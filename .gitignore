@@ -1,0 +1,5 @@
+service_account.json
+data/*.duckdb
+data/*.csv
+__pycache__/
+*.pyc

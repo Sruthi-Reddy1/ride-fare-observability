@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fare Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#17140F; --surface:#211D17; --surface-2:#2A251C;
+    --amber:#F5B700; --amber-dim:#B98600; --text:#F2ECDD;
+    --text-muted:#9C948A; --alert:#E4572E; --grid:#362F24;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;padding:20px 16px 60px;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:760px;margin:0 auto;}
+  header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;border-bottom:1px solid var(--grid);padding-bottom:14px;}
+  header h1{font-size:15px;letter-spacing:0.16em;text-transform:uppercase;margin:0;font-weight:600;}
+  header .clock{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text-muted);text-align:right;}
+
+  .meter-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:22px;}
+  @media (max-width:480px){.meter-row{grid-template-columns:repeat(2,1fr);} .meter .value{font-size:22px;}}
+  .meter{background:linear-gradient(180deg,var(--surface-2),var(--surface));border:1px solid var(--grid);border-radius:6px;padding:12px 10px;text-align:center;}
+  .meter .label{font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;}
+  .meter .value{font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:26px;color:var(--amber);text-shadow:0 0 14px rgba(245,183,0,0.35);}
+  .meter .value.alert{color:var(--alert);text-shadow:0 0 14px rgba(228,87,46,0.35);}
+  .meter .sub{font-size:10px;color:var(--text-muted);margin-top:4px;}
+
+  .panel{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:18px;margin-bottom:18px;}
+  .panel h2{font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:var(--text-muted);margin:0 0 14px;font-weight:600;}
+
+  .trip-toggle{display:flex;gap:8px;margin-bottom:14px;}
+  .trip-toggle button{
+    flex:1;background:var(--bg);border:1px solid var(--grid);color:var(--text-muted);
+    padding:9px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;letter-spacing:0.03em;
+  }
+  .trip-toggle button.active{background:var(--amber);color:#1a1508;border-color:var(--amber);}
+
+  form{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  form .full{grid-column:1/-1;}
+  label{display:block;font-size:10px;color:var(--text-muted);margin-bottom:4px;letter-spacing:0.05em;text-transform:uppercase;}
+  input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--grid);border-radius:4px;color:var(--text);padding:8px 9px;font-family:'IBM Plex Sans',sans-serif;font-size:13px;}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--amber-dim);outline-offset:1px;}
+  textarea{resize:vertical;min-height:36px;}
+
+  .leg-block{grid-column:1/-1;border:1px solid var(--grid);border-radius:6px;padding:12px;margin-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--surface-2);}
+  .leg-block .leg-title{grid-column:1/-1;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--amber);margin-bottom:2px;}
+  .leg-block .full{grid-column:1/-1;}
+  .duration-hint{grid-column:1/-1;font-size:11px;color:var(--text-muted);font-family:'IBM Plex Mono',monospace;}
+
+  button.submit{grid-column:1/-1;background:var(--amber);color:#1a1508;border:none;border-radius:4px;padding:11px;font-weight:600;font-size:13px;letter-spacing:0.03em;cursor:pointer;margin-top:4px;}
+  button.submit:hover{background:#ffc61a;}
+  button:focus-visible{outline:2px solid var(--text);outline-offset:2px;}
+  .msg{grid-column:1/-1;font-size:12px;color:var(--text-muted);min-height:14px;}
+
+  canvas{max-height:220px;}
+
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th{text-align:left;font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-muted);font-weight:600;padding:6px;border-bottom:1px solid var(--grid);}
+  td{padding:7px 6px;border-bottom:1px solid var(--grid);color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:11.5px;}
+  td.route{font-family:'IBM Plex Sans',sans-serif;font-size:12px;}
+  tr.spike td{color:var(--alert);}
+  .del-btn{background:none;border:1px solid var(--grid);color:var(--text-muted);width:auto;padding:3px 8px;font-size:11px;border-radius:3px;margin:0;}
+  .del-btn:hover{border-color:var(--alert);color:var(--alert);}
+  .empty{color:var(--text-muted);font-size:12px;text-align:center;padding:20px 0;}
+  .reset-row{text-align:right;margin-top:10px;}
+  .reset-row a{color:var(--text-muted);font-size:11px;cursor:pointer;text-decoration:underline;}
+
+  @media (prefers-reduced-motion: reduce){* {transition:none !important;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Cab Fare Log</h1>
+    <div class="clock" id="clock">—</div>
+  </header>
+
+  <div class="meter-row">
+    <div class="meter"><div class="label">Selected date</div><div class="value" id="dateCount">0</div><div class="sub">rides logged</div></div>
+    <div class="meter"><div class="label">Selected date avg</div><div class="value" id="dateAvg">—</div><div class="sub">fare</div></div>
+    <div class="meter"><div class="label">Above median</div><div class="value" id="spikeCount">0</div><div class="sub">rides flagged</div></div>
+    <div class="meter"><div class="label">Avg pace</div><div class="value" id="avgPace">—</div><div class="sub">per minute</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Log rides</h2>
+    <form id="rideForm">
+      <div class="trip-toggle full">
+        <button type="button" id="btnOneWay" class="active">One way</button>
+        <button type="button" id="btnRoundTrip">Round trip</button>
+      </div>
+
+      <div>
+        <label for="location">Location (city / area pair)</label>
+        <input type="text" id="location" placeholder="e.g. Frisco to Plano" required />
+      </div>
+      <div>
+        <label for="tripDate">Date</label>
+        <input type="date" id="tripDate" required />
+      </div>
+
+      <div class="leg-block" id="leg1">
+        <div class="leg-title" id="leg1Title">Trip</div>
+        <div><label for="l1_from">Point A</label><input type="text" id="l1_from" placeholder="e.g. Target" required /></div>
+        <div><label for="l1_to">Point B</label><input type="text" id="l1_to" placeholder="e.g. Sandman Signature" required /></div>
+        <div><label for="l1_pickup">Pickup time</label><input type="time" id="l1_pickup" required /></div>
+        <div><label for="l1_dropoff">Drop-off time</label><input type="time" id="l1_dropoff" required /></div>
+        <div><label for="l1_cab">Cab type / model</label><input type="text" id="l1_cab" placeholder="e.g. Honda Civic" required /></div>
+        <div><label for="l1_fare">Fare</label><input type="number" id="l1_fare" min="0" step="0.01" placeholder="0.00" required /></div>
+        <div class="duration-hint" id="l1_duration">Duration: —</div>
+      </div>
+
+      <div class="leg-block" id="leg2" style="display:none;">
+        <div class="leg-title">Return trip</div>
+        <div><label for="l2_from">Point A</label><input type="text" id="l2_from" placeholder="e.g. Sandman Signature" /></div>
+        <div><label for="l2_to">Point B</label><input type="text" id="l2_to" placeholder="e.g. Target" /></div>
+        <div><label for="l2_pickup">Pickup time</label><input type="time" id="l2_pickup" /></div>
+        <div><label for="l2_dropoff">Drop-off time</label><input type="time" id="l2_dropoff" /></div>
+        <div><label for="l2_cab">Cab type / model</label><input type="text" id="l2_cab" placeholder="e.g. Hyundai Santa Fe" /></div>
+        <div><label for="l2_fare">Fare</label><input type="number" id="l2_fare" min="0" step="0.01" placeholder="0.00" /></div>
+        <div class="duration-hint" id="l2_duration">Duration: —</div>
+      </div>
+
+      <div class="full">
+        <label for="notes">Notes (optional)</label>
+        <textarea id="notes" placeholder="e.g. rain, match day, airport surge"></textarea>
+      </div>
+      <button type="submit" class="submit">Add ride(s)</button>
+      <div class="msg" id="formMsg"></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Fare trend — all logged rides</h2>
+    <canvas id="fareChart"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>Recent rides</h2>
+    <div id="tableHolder"><div class="empty">No rides logged yet.</div></div>
+    <div class="reset-row"><a id="exportLink">export CSV for pipeline</a> &nbsp;·&nbsp; <a id="resetLink">clear all data</a></div>
+  </div>
+
+</div>
+
+<script>
+const STORAGE_KEY = 'cab-rides';
+let rides = [];
+let chart = null;
+let isRoundTrip = false;
+
+function maskNotes(text){
+  if(!text) return text;
+  let t = text;
+  t = t.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email redacted]');
+  t = t.replace(/(\+?\d[\d\s-]{7,}\d)/g, '[number redacted]');
+  return t;
+}
+function bucketLocation(loc){
+  if(!loc) return loc;
+  const trimmed = loc.trim();
+  if(/^\d+\s/.test(trimmed)){
+    const parts = trimmed.split(',');
+    return parts.length > 1 ? parts.slice(1).join(',').trim() : 'area redacted';
+  }
+  return trimmed;
+}
+function minutesBetween(pickup, dropoff){
+  if(!pickup || !dropoff) return null;
+  const [ph, pm] = pickup.split(':').map(Number);
+  const [dh, dm] = dropoff.split(':').map(Number);
+  let diff = (dh*60+dm) - (ph*60+pm);
+  if(diff < 0) diff += 24*60;
+  return diff;
+}
+
+// This local variant uses browser localStorage instead of Claude's
+// artifact storage, since it's meant to be opened directly as a file
+// on your own machine (outside claude.ai). Data stays on this device
+// only, in this browser.
+async function loadRides(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    rides = raw ? JSON.parse(raw) : [];
+  }catch(e){ rides = []; }
+}
+async function saveRides(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(rides)); }
+  catch(e){ document.getElementById('formMsg').textContent = 'Could not save — storage error.'; }
+}
+
+function exportCsv(){
+  if(!rides.length){ alert('No rides to export yet.'); return; }
+  const cols = ['date','time','pickup','dropoff','duration','location','tripType','leg','origin','destination','cabType','fare','notes'];
+  const lines = [cols.join(',')];
+  rides.forEach(r => {
+    const row = cols.map(c => {
+      const v = (r[c] ?? '').toString().replace(/"/g,'""');
+      return /[,"\n]/.test(v) ? `"${v}"` : v;
+    });
+    lines.push(row.join(','));
+  });
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'fares_export_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Same rule as scripts/detect_spikes.py: every ride is compared to the
+// median fare of ALL logged rides. Above the median = spike (red),
+// at or below = normal (green/amber).
+function median(values){
+  if(!values.length) return 0;
+  const sorted = [...values].sort((a,b) => a-b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid-1] + sorted[mid]) / 2;
+}
+
+function computeSpikes(list){
+  const baseline = median(list.map(r => r.fare));
+  return list.map(r => ({ ...r, baseline, isSpike: r.fare > baseline }));
+}
+
+function selectedDate(){
+  const v = document.getElementById('tripDate').value;
+  return v || new Date().toISOString().slice(0,10);
+}
+
+function render(){
+  const withSpikes = computeSpikes(rides).sort((a,b) => (a.date+a.time) < (b.date+b.time) ? 1 : -1);
+  const sel = selectedDate();
+  const onDate = withSpikes.filter(r => r.date === sel);
+
+  document.getElementById('dateCount').textContent = onDate.length;
+  document.getElementById('dateAvg').textContent = onDate.length
+    ? (onDate.reduce((a,b)=>a+b.fare,0)/onDate.length).toFixed(2) : '—';
+
+  const spikeCountEl = document.getElementById('spikeCount');
+  const spikeTotal = withSpikes.filter(r => r.isSpike).length;
+  spikeCountEl.textContent = spikeTotal;
+  spikeCountEl.classList.toggle('alert', spikeTotal > 0);
+
+  const timed = withSpikes.filter(r => r.duration && r.duration > 0);
+  document.getElementById('avgPace').textContent = timed.length
+    ? (timed.reduce((a,b)=>a+(b.fare/b.duration),0)/timed.length).toFixed(2) : '—';
+
+  renderTable(withSpikes);
+  renderChart(withSpikes);
+}
+
+function renderTable(list){
+  const holder = document.getElementById('tableHolder');
+  if(!list.length){ holder.innerHTML = '<div class="empty">No rides logged yet.</div>'; return; }
+  const rows = list.slice(0,20).map(r => `
+    <tr class="${r.isSpike ? 'spike' : ''}">
+      <td>${r.date}<br>${r.time}</td>
+      <td class="route">${r.location}<br>${r.origin} \u2192 ${r.destination}</td>
+      <td>$${r.fare.toFixed(2)}</td>
+      <td>${r.duration != null ? r.duration + 'm' : '—'}</td>
+      <td>${r.cabType}</td>
+      <td><button class="del-btn" data-id="${r.id}">delete</button></td>
+    </tr>
+  `).join('');
+  holder.innerHTML = `<table><thead><tr><th>When</th><th>Route</th><th>Fare</th><th>Dur.</th><th>Vehicle</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  holder.querySelectorAll('.del-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      rides = rides.filter(r => r.id !== btn.dataset.id);
+      await saveRides(); render();
+    });
+  });
+}
+
+function renderChart(list){
+  const sorted = [...list].sort((a,b) => (a.date+a.time) > (b.date+b.time) ? 1 : -1);
+  const labels = sorted.map(r => r.date + ' ' + r.time);
+  const data = sorted.map(r => r.fare);
+  const pointColors = sorted.map(r => r.isSpike ? '#E4572E' : '#F5B700');
+  const ctx = document.getElementById('fareChart').getContext('2d');
+  if(chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [{ data, borderColor: '#B98600', backgroundColor: 'rgba(245,183,0,0.08)',
+      pointBackgroundColor: pointColors, pointBorderColor: pointColors, pointRadius: 4, tension: 0.25, fill: true }] },
+    options: { responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#9C948A', font: { family: 'IBM Plex Mono', size: 9 }, maxRotation: 60, minRotation: 60 }, grid: { color: '#362F24' } },
+        y: { ticks: { color: '#9C948A', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: '#362F24' } }
+      } }
+  });
+}
+
+function tickClock(){
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleString(undefined, {weekday:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+}
+
+document.getElementById('btnOneWay').addEventListener('click', () => {
+  isRoundTrip = false;
+  document.getElementById('btnOneWay').classList.add('active');
+  document.getElementById('btnRoundTrip').classList.remove('active');
+  document.getElementById('leg2').style.display = 'none';
+  document.getElementById('leg1Title').textContent = 'Trip';
+  ['l2_from','l2_to','l2_pickup','l2_dropoff','l2_cab','l2_fare'].forEach(id => document.getElementById(id).required = false);
+});
+document.getElementById('btnRoundTrip').addEventListener('click', () => {
+  isRoundTrip = true;
+  document.getElementById('btnRoundTrip').classList.add('active');
+  document.getElementById('btnOneWay').classList.remove('active');
+  document.getElementById('leg2').style.display = 'grid';
+  document.getElementById('leg1Title').textContent = 'Outbound trip';
+  ['l2_from','l2_to','l2_pickup','l2_dropoff','l2_cab','l2_fare'].forEach(id => document.getElementById(id).required = true);
+});
+
+function updateDurationHint(prefix){
+  const pickup = document.getElementById(prefix+'_pickup').value;
+  const dropoff = document.getElementById(prefix+'_dropoff').value;
+  const mins = minutesBetween(pickup, dropoff);
+  document.getElementById(prefix+'_duration').textContent = 'Duration: ' + (mins != null ? mins + ' min' : '—');
+}
+['l1_pickup','l1_dropoff'].forEach(id => document.getElementById(id).addEventListener('input', () => updateDurationHint('l1')));
+['l2_pickup','l2_dropoff'].forEach(id => document.getElementById(id).addEventListener('input', () => updateDurationHint('l2')));
+
+document.getElementById('rideForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('formMsg');
+  const location = document.getElementById('location').value.trim();
+  const date = document.getElementById('tripDate').value;
+  const notes = maskNotes(document.getElementById('notes').value);
+  const tripId = Date.now().toString(36) + Math.random().toString(36).slice(2,5);
+
+  function buildLeg(prefix, legLabel){
+    const pickup = document.getElementById(prefix+'_pickup').value;
+    const dropoff = document.getElementById(prefix+'_dropoff').value;
+    return {
+      id: tripId + '-' + legLabel,
+      tripId, leg: legLabel, location,
+      tripType: isRoundTrip ? 'round trip' : 'one way',
+      origin: bucketLocation(document.getElementById(prefix+'_from').value),
+      destination: bucketLocation(document.getElementById(prefix+'_to').value),
+      date, time: pickup, pickup, dropoff,
+      duration: minutesBetween(pickup, dropoff),
+      cabType: document.getElementById(prefix+'_cab').value.trim(),
+      fare: parseFloat(document.getElementById(prefix+'_fare').value),
+      notes,
+    };
+  }
+
+  const leg1 = buildLeg('l1', 'outbound');
+  if(!location || !date || !leg1.origin || !leg1.destination || isNaN(leg1.fare) || !leg1.pickup || !leg1.dropoff){
+    msg.textContent = 'Fill in all required fields.'; return;
+  }
+  const newRides = [leg1];
+  if(isRoundTrip){
+    const leg2 = buildLeg('l2', 'return');
+    if(!leg2.origin || !leg2.destination || isNaN(leg2.fare) || !leg2.pickup || !leg2.dropoff){
+      msg.textContent = 'Fill in all return trip fields.'; return;
+    }
+    newRides.push(leg2);
+  }
+
+  rides.push(...newRides);
+  await saveRides();
+  e.target.reset();
+  document.getElementById('tripDate').value = date;
+  updateDurationHint('l1'); updateDurationHint('l2');
+  msg.textContent = newRides.length + ' ride(s) added.';
+  setTimeout(() => msg.textContent = '', 2500);
+  render();
+});
+
+document.getElementById('tripDate').addEventListener('change', render);
+
+document.getElementById('exportLink').addEventListener('click', exportCsv);
+
+document.getElementById('resetLink').addEventListener('click', async () => {
+  if(!confirm('Clear all logged rides? This cannot be undone.')) return;
+  rides = []; await saveRides(); render();
+});
+
+(async function init(){
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById('tripDate').value = today;
+  tickClock(); setInterval(tickClock, 30000);
+  await loadRides();
+  render();
+})();
+</script>
+</body>
+</html>
